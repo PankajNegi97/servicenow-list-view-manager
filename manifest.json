@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "List View Manager for ServiceNow",
   "description": "Save, capture, export, and apply ServiceNow list column profiles effortlessly.",
-  "version": "1.4.1",
+  "version": "1.4.3",
 
   "icons": {
     "16": "icons/icon16.png",

@@ -13,6 +13,8 @@ const statusBox = document.getElementById("status");
 const helpBtn = document.getElementById("helpBtn");
 const closeHelpBtn = document.getElementById("closeHelpBtn");
 const helpPanel = document.getElementById("helpPanel");
+const supportBanner = document.getElementById("supportBanner");
+const closeSupportBtn = document.getElementById("closeSupportBtn");
 
 const rateBtn = document.getElementById("rateBtn");
 const shareBtn = document.getElementById("shareBtn");
@@ -32,8 +34,36 @@ if (helpBtn) helpBtn.addEventListener("click", toggleHelp);
 if (closeHelpBtn) closeHelpBtn.addEventListener("click", () => helpPanel.classList.add("hidden"));
 if (rateBtn) rateBtn.addEventListener("click", openRatePage);
 if (shareBtn) shareBtn.addEventListener("click", shareExtension);
+if (closeSupportBtn) closeSupportBtn.addEventListener("click", () => supportBanner.classList.add("hidden"));
 
 loadProfiles();
+maybeShowSupport();
+
+// Gentle, infrequent "buy me a coffee" nudge: only after the user has gotten
+// value (a few successful applies) and at most once a week. State is per-device.
+const SUPPORT_KEY = "support";
+const SUPPORT_MIN_APPLIES = 3;
+const SUPPORT_COOLDOWN_MS = 7 * 24 * 60 * 60 * 1000;
+
+async function recordApply() {
+    const { [SUPPORT_KEY]: support = {} } = await chrome.storage.local.get(SUPPORT_KEY);
+    support.applies = (support.applies || 0) + 1;
+    await chrome.storage.local.set({ [SUPPORT_KEY]: support });
+}
+
+async function maybeShowSupport() {
+    if (!supportBanner) return;
+    const { [SUPPORT_KEY]: support = {} } = await chrome.storage.local.get(SUPPORT_KEY);
+    const applies = support.applies || 0;
+    const lastPromptAt = support.lastPromptAt || 0;
+
+    if (applies < SUPPORT_MIN_APPLIES) return;
+    if (Date.now() - lastPromptAt < SUPPORT_COOLDOWN_MS) return;
+
+    supportBanner.classList.remove("hidden");
+    // Reset the counter and start the cooldown so it won't nag.
+    await chrome.storage.local.set({ [SUPPORT_KEY]: { applies: 0, lastPromptAt: Date.now() } });
+}
 
 function openRatePage() {
     window.open("https://chromewebstore.google.com/detail/list-view-manager-for-servicenow", "_blank");
@@ -350,6 +380,7 @@ async function applyProfile(name, profileColumns) {
                 `✅ Applied "${name}" — ${applied.length} column${applied.length === 1 ? "" : "s"}: ${applied.join(", ")}`,
                 "success"
             );
+            recordApply();
             return;
         }
 
@@ -563,8 +594,8 @@ async function applyProfileOnPage(profileColumns) {
             el.style.cssText = `
                 position: fixed;
                 top: 24px;
-                left: 50%;
-                transform: translateX(-50%);
+                left: 24px;
+                transform: translateY(0);
                 z-index: 2147483647;
                 pointer-events: none;
                 background: #0f172a;
@@ -599,7 +630,7 @@ async function applyProfileOnPage(profileColumns) {
         } else {
             el.style.display = "block";
             el.style.opacity = "1";
-            el.style.transform = "translateX(-50%) translateY(0)";
+            el.style.transform = "translateY(0)";
         }
         return el;
     };
@@ -673,7 +704,7 @@ async function applyProfileOnPage(profileColumns) {
                     const el = targetDoc.getElementById("sn-lvm-overlay");
                     if (el) {
                         el.style.opacity = "0";
-                        el.style.transform = "translateX(-50%) translateY(-10px)";
+                        el.style.transform = "translateY(-10px)";
                         setTimeout(() => {
                             try { el.remove(); } catch (e) {}
                         }, 400);
