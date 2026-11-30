@@ -565,7 +565,7 @@ async function applyProfileOnPage(profileColumns) {
                 top: 24px;
                 left: 50%;
                 transform: translateX(-50%);
-                z-index: 9999999;
+                z-index: 2147483647;
                 pointer-events: none;
                 background: #0f172a;
                 color: #f8fafc;
@@ -604,6 +604,41 @@ async function applyProfileOnPage(profileColumns) {
         return el;
     };
 
+    // ServiceNow re-renders the list DOM mid-apply and can drop our overlay node,
+    // so re-insert and re-assert it on a short interval until the run finishes.
+    let keepAliveTimer = null;
+
+    const startKeepAlive = () => {
+        if (keepAliveTimer) return;
+        const startedAt = Date.now();
+        keepAliveTimer = setInterval(() => {
+            try {
+                // Safety: never let the overlay stick if the run throws without a terminal update.
+                if (Date.now() - startedAt > 120000) {
+                    stopKeepAlive();
+                    const stuck = getTargetDoc().getElementById("sn-lvm-overlay");
+                    if (stuck) stuck.remove();
+                    return;
+                }
+                const el = getTargetDoc().getElementById("sn-lvm-overlay");
+                if (!el) {
+                    showOverlay(); // was removed by a re-render; put it back
+                } else {
+                    el.style.display = "block";
+                    el.style.opacity = "1";
+                    el.style.zIndex = "2147483647";
+                }
+            } catch (e) {}
+        }, 250);
+    };
+
+    const stopKeepAlive = () => {
+        if (keepAliveTimer) {
+            clearInterval(keepAliveTimer);
+            keepAliveTimer = null;
+        }
+    };
+
     const updateOverlay = (percent, message, state = "running") => {
         try {
             showOverlay();
@@ -633,6 +668,7 @@ async function applyProfileOnPage(profileColumns) {
             }
 
             if (state === "success" || state === "error") {
+                stopKeepAlive(); // let the final fade-out run without being re-asserted
                 setTimeout(() => {
                     const el = targetDoc.getElementById("sn-lvm-overlay");
                     if (el) {
@@ -810,6 +846,7 @@ async function applyProfileOnPage(profileColumns) {
     const applied = [];
     const failed = [];
 
+    startKeepAlive();
     updateOverlay(5, `Found List Layout (${initialRightCount} columns). Clearing...`);
 
     if (right.options.length > 0) {
