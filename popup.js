@@ -324,8 +324,20 @@ function getColumnsFromPage() {
 
     const right = queryDeep("#slush_right");
     if (right && right.options && right.options.length > 0) {
+        // Labels can repeat (e.g. two "StockRoom" reference fields). Count across both
+        // buckets and save duplicates as "Label(field_name)" so Apply picks the right one.
+        const left = queryDeep("#slush_left");
+        const labelOf = opt => (opt.text || opt.textContent || opt.value || "").trim();
+        const counts = {};
+        for (const opt of [...(left ? left.options : []), ...right.options]) {
+            const key = labelOf(opt).toLowerCase();
+            counts[key] = (counts[key] || 0) + 1;
+        }
         const cols = Array.from(right.options)
-            .map(opt => (opt.text || opt.textContent || opt.value || "").trim())
+            .map(opt => {
+                const label = labelOf(opt);
+                return counts[label.toLowerCase()] > 1 && opt.value ? `${label}(${opt.value})` : label;
+            })
             .filter(Boolean);
 
         return {
@@ -775,8 +787,29 @@ async function applyProfileOnPage(profileColumns) {
         return getOptionKeys(option).some(key => key === text || key === clean || key === field || normalizeField(key) === field || normalizeClean(key) === clean);
     };
 
-    const findOption = (select, wanted) => Array.from(select.options)
-        .find(option => optionMatches(option, wanted));
+    // "StockRoom(u_reference_3)" -> "u_reference_3": a field-name hint that must win
+    // over fuzzy label matching, or two same-label fields collide (first one wins).
+    const fieldHint = wanted => {
+        const match = String(wanted || "").match(/\(([^()]+)\)\s*$/);
+        return match ? normalizeText(match[1]) : null;
+    };
+
+    const findOption = (select, wanted) => {
+        const options = Array.from(select.options);
+        const hint = fieldHint(wanted);
+
+        if (hint) {
+            const byField = options.find(option => normalizeText(option.value) === hint)
+                || options.find(option => normalizeText(option.text).replace(/\s+/g, "").includes(`(${hint})`));
+            if (byField) return byField;
+        }
+
+        const exact = normalizeText(wanted);
+        const byExact = options.find(option => normalizeText(option.text) === exact || normalizeText(option.value) === exact);
+        if (byExact) return byExact;
+
+        return options.find(option => optionMatches(option, wanted));
+    };
 
     const containsOption = (select, wanted) => Boolean(findOption(select, wanted));
 
