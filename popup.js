@@ -794,19 +794,29 @@ async function applyProfileOnPage(profileColumns) {
         return match ? normalizeText(match[1]) : null;
     };
 
+    // Ignore all whitespace so "Time(Local)" and "Time (Local)" compare equal.
+    const squash = value => normalizeText(value).replace(/\s+/g, "");
+
+    // Most specific first. An exact label must win, otherwise similar labels such as
+    // "Service Request Date & Time(Local)" vs "Service Requested Date & Time (Local)"
+    // collide and the first one in the list is picked.
     const findOption = (select, wanted) => {
         const options = Array.from(select.options);
-        const hint = fieldHint(wanted);
+        const target = squash(wanted);
 
+        const byLabel = options.find(option => squash(option.text) === target);
+        if (byLabel) return byLabel;
+
+        // "StockRoom(u_reference_3)": the parenthetical names the field. Only an exact
+        // field-name (option value) match counts, so "(Local)" never matches loosely.
+        const hint = fieldHint(wanted);
         if (hint) {
-            const byField = options.find(option => normalizeText(option.value) === hint)
-                || options.find(option => normalizeText(option.text).replace(/\s+/g, "").includes(`(${hint})`));
+            const byField = options.find(option => normalizeText(option.value) === hint);
             if (byField) return byField;
         }
 
-        const exact = normalizeText(wanted);
-        const byExact = options.find(option => normalizeText(option.text) === exact || normalizeText(option.value) === exact);
-        if (byExact) return byExact;
+        const byValue = options.find(option => squash(option.value) === target);
+        if (byValue) return byValue;
 
         return options.find(option => optionMatches(option, wanted));
     };
